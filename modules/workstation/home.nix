@@ -35,8 +35,17 @@
 				# inputs.nixpkgs-for-stremio.legacyPackages.${pkgs.stdenv.hostPlatform.system}.stremio
 				# pkgs.unstable.stremio-linux-shell
 				pkgs.vlc
-				inputs.claude-code.packages.${system}.default
 			];
+
+	# Claude Code, managed declaratively so MCP servers can be registered here
+	# instead of via the stateful `claude mcp add`.
+	programs.claude-code = {
+		enable = true;
+		package = inputs.claude-code.packages.${system}.default;
+		# mcp-nixos: lets Claude query real package/option/channel data
+		# instead of hallucinating names. https://mcp-nixos.io/
+		mcpServers.nixos.command = "${pkgs.mcp-nixos}/bin/mcp-nixos";
+	};
 
 	home.file.".config/nixpkgs" = {
 		# source = "${config.home.homeDirectory}/nixos/dots/nixpkgs"; #better but idk why not working
