@@ -37,6 +37,10 @@ in
   };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
 
+  # Keep long-running things (e.g. `claude --remote-control`) alive after the
+  # SSH connection drops: run them in tmux, detach with Ctrl-b d.
+  programs.tmux.enable = true;
+
   # Self-recovery when nobody is around to hold the power button:
   # reboot 10s after a kernel panic (default 0 = hang forever), and arm the
   # hardware watchdog (iTCO) so a hard freeze, or a reboot that gets stuck,
