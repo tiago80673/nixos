@@ -5,5 +5,6 @@
 	./flatpak.nix
 	inputs.xremap-flake.nixosModules.default
 	./xremap.nix
+	./remote-access.nix
     ];
 }
