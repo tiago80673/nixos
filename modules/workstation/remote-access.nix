@@ -37,6 +37,16 @@ in
   };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
 
+  # Self-recovery when nobody is around to hold the power button:
+  # reboot 10s after a kernel panic (default 0 = hang forever), and arm the
+  # hardware watchdog (iTCO) so a hard freeze, or a reboot that gets stuck,
+  # resets the machine.
+  boot.kernel.sysctl."kernel.panic" = 10;
+  systemd.watchdog = {
+    runtimeTime = "30s";
+    rebootTime = "2min";
+  };
+
   # Never suspend/hibernate (also blocks GNOME's idle auto-suspend), and
   # ignore the lid so it can stay closed.
   systemd.targets = lib.mkIf stayAwake (
