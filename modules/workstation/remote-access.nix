@@ -16,12 +16,13 @@ in
     enable = true;
     # Tailscale SSH: authenticates with tailnet identity, so any of my tailnet
     # devices can `ssh tiagoc@piupiu` without managing keys.
-    # --accept-dns=false: don't let MagicDNS take over /etc/resolv.conf, keep
-    # the static 1.1.1.1 setup from configuration.nix. Clients still resolve
-    # `piupiu` via their own MagicDNS.
+    # --accept-dns=true: MagicDNS, so this machine resolves tailnet names
+    # itself (https://piupiu.<tailnet>.ts.net is where tibi lives). Tailscale's
+    # resolver still forwards everything else to the 1.1.1.1 setup from
+    # configuration.nix.
     extraSetFlags = [
       "--ssh"
-      "--accept-dns=false"
+      "--accept-dns=true"
     ];
   };
 
