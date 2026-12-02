@@ -84,6 +84,10 @@
 		  "disable-while-typing" = false;
 		};
 
+		"org/gnome/desktop/input-sources" = {
+		  xkb-options = [ "numpad:mac" ]; # numpad always types digits, NumLock state ignored
+		};
+
 		"org/gnome/desktop/peripherals/keyboard" = with lib.gvariant; {
 		  delay = mkUint32 200;
 		  repeat-interval = mkUint32 20;

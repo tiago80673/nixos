@@ -91,6 +91,7 @@
 
   # Configure keymap in X11
   services.xserver.xkb.layout = "pt";
+  services.xserver.xkb.options = "numpad:mac"; # numpad always types digits, NumLock state ignored
   # services.xserver.xkb.options = "eurosign:e,caps:escape";
   #services.xserver.exportConfiguration = true;
 
