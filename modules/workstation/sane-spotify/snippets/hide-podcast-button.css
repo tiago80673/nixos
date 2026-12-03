@@ -1,0 +1,2 @@
+/* Hide Podcast Button (Marketplace) */
+button[aria-label='Podcasts'] {display:none;}

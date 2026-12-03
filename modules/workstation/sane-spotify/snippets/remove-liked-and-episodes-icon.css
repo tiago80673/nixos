@@ -1,0 +1,2 @@
+/* Remove liked and Episodes icon (Marketplace) */
+.main-collectionLinkButton-collectionLinkButton[href="/collection/tracks"], .main-collectionLinkButton-collectionLinkButton[href="/collection/episodes"] {display: none;}

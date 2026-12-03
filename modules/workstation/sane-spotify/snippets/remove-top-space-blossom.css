@@ -1,0 +1,4 @@
+/* Remove the top spacing Blossom adds (custom) */
+.Root__top-container {
+  padding-top: 8px !important;
+}

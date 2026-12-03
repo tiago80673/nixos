@@ -1,0 +1,2 @@
+/* Hide Audiobooks Button (Marketplace) */
+button[aria-label='Audiobooks'] {display:none;}

@@ -1,0 +1,2 @@
+/* Remove Browse Button (Marketplace) */
+.main-globalNav-browseButtonWrapper { display: none !important }

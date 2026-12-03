@@ -1,0 +1,36 @@
+/* Big round now-playing cover, sticking out above the bar (custom) */
+:root {
+  --np-cover-scale: 2.2;
+}
+.main-nowPlayingBar-left .cover-art {
+  transform: scale(var(--np-cover-scale));
+  transform-origin: bottom left;
+}
+/* every wrapper around the cover (they clip it at 56px), plus the bar itself */
+.main-nowPlayingBar-left :has(.cover-art),
+.main-nowPlayingBar-left,
+.Root__now-playing-bar {
+  overflow: visible !important;
+}
+/* draw the cover above the main view, not under it */
+.Root__now-playing-bar,
+.main-nowPlayingBar-left {
+  position: relative;
+  z-index: 13;
+}
+/* make room for the bigger cover */
+.main-nowPlayingBar-left .main-trackInfo-container {
+  margin-left: calc(56px * (var(--np-cover-scale) - 1));
+}
+
+/* make it round */
+.main-nowPlayingBar-left button,
+.main-nowPlayingBar-left .cover-art {
+  background: transparent !important;
+}
+.main-nowPlayingBar-left .cover-art {
+  border-radius: 50%;
+}
+.main-nowPlayingBar-left .cover-art-image {
+  clip-path: circle(50% at 50% 50%);
+}

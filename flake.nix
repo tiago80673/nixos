@@ -30,6 +30,11 @@
 			# inputs.nixpkgs.follows = "nixpkgs"; # flatkpak doesnt have nixpkgs so override fails. but how could flatkpak not have nixpkgs?
 		};
 	xremap-flake.url = "github:xremap/nix-flake";
+	# Builds sane-spotify: Spotify with spicetify baked in at build time.
+	spicetify-nix = {
+		url = "github:Gerg-L/spicetify-nix";
+		inputs.nixpkgs.follows = "nixpkgs-unstable";
+	};
   };
 
   outputs =

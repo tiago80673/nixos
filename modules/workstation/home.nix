@@ -6,6 +6,8 @@
 }:
 {
   home-manager.backupFileExtension = "hm-backup";
+  # Let HM modules take `inputs` as an argument (e.g. sane-spotify)
+  home-manager.extraSpecialArgs = { inherit inputs; };
   home-manager.users.tiagoc = {config, ...}: {
     imports = [
         inputs.nixvim.homeModules.nixvim # importing nixvim options inside hm
@@ -15,6 +17,7 @@
 		./firefox.nix
 		./ncspot.nix
 		./spotify.nix
+		./sane-spotify
 		./gnome.nix
 		./shell/zsh.nix
 		./hyprland
