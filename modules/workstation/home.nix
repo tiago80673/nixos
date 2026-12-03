@@ -10,8 +10,11 @@
     imports = [
         inputs.nixvim.homeModules.nixvim # importing nixvim options inside hm
         ./nixvim # configuring those options
+        # user-scope flatpaks (~/.local/share/flatpak); system ones are in flatpak.nix
+        inputs.nix-flatpak.homeManagerModules.nix-flatpak
 		./firefox.nix
 		./ncspot.nix
+		./spotify.nix
 		./gnome.nix
 		./shell/zsh.nix
 		./hyprland
