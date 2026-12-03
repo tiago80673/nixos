@@ -44,7 +44,9 @@
 		package = inputs.claude-code.packages.${system}.default;
 		# mcp-nixos: lets Claude query real package/option/channel data
 		# instead of hallucinating names. https://mcp-nixos.io/
-		mcpServers.nixos.command = "${pkgs.mcp-nixos}/bin/mcp-nixos";
+		# From unstable: older releases hardcode search.nixos.org index
+		# generations that Hydra retires, silently returning stale package data.
+		mcpServers.nixos.command = "${pkgs.unstable.mcp-nixos}/bin/mcp-nixos";
 	};
 
 	home.file.".config/nixpkgs" = {
