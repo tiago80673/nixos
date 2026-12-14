@@ -19,6 +19,7 @@
 		./htop.nix
 		./spotify.nix
 		./sane-spotify
+		./spotifast
 		./gnome.nix
 		./shell/zsh.nix
 		./kitty/kitty.nix
