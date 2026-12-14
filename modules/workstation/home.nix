@@ -75,6 +75,13 @@
 				"$HOME/nixos/dots/claude/settings.json" "$HOME/.claude/settings.json"
 		'';
 
+	# latexmk (also used by vimtex): keep aux/log/etc. in build/ so project
+	# dirs only hold the .tex and the PDF. Engine ($pdf_mode) stays per project.
+	xdg.configFile."latexmk/latexmkrc".text = ''
+		$aux_dir = 'build';
+		$out_dir = '.';
+	'';
+
 	home.file.".config/nixpkgs" = {
 		# source = "${config.home.homeDirectory}/nixos/dots/nixpkgs"; #better but idk why not working
 		source = ../../dots/.config/nixpkgs;
@@ -93,5 +100,10 @@
 	email = "tiago.caixinha@tecnico.ulisboa.pt";
 			};
     };
-  }; 
+	# GitHub CLI (the login lives in ~/.config/gh/hosts.yml, outside the store)
+	programs.gh = {
+		enable = true;
+		settings.git_protocol = "ssh";
+	};
+  };
 }
