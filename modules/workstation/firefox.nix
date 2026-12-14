@@ -4,6 +4,9 @@
 }: {
 	programs.firefox = {
 		enable = true; # note that this will create a new firefox profile on ~/.mozilla/firefox with the name bellow. Can check profiles on about:profiles
+		# NOTE: the Cartão de Cidadão PKCS#11 SecurityDevices policy lives in the
+		# SYSTEM firefox config (configuration.nix), because /etc/firefox/policies
+		# takes precedence over this HM-wrapped package's distribution policies.
 		profiles."tiagocaixinha" = { # if tiagocaixinha folder already exists it will try to apply this on top of what's there afaik
 			settings = {
 				"browser.download.open_pdf_attachments_inline" = true; # avoid downloading

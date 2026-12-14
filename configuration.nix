@@ -6,8 +6,46 @@
   #config,
   inputs,
   pkgs,
+  lib,
   ...
 }:
+
+let
+  # --- Cartão de Cidadão: browser client-cert auth support ---
+  # The PKCS#11 module (loaded by Firefox via programs.firefox policies below)
+  # shows its PIN prompt by spawning a separate Qt helper hardcoded at the
+  # path /app/bin/pteiddialogsQTsrv. That path only exists inside the GUI
+  # app's sandbox, so from a browser the signing step blocks and TLS times
+  # out. Fix: materialise /app, and wrap the helper with the Qt plugin env it
+  # needs (the browser process doesn't provide it).
+  ccMiddleware = pkgs.autenticacao-gov-pt-bin;
+  ccQtPlugins = lib.makeSearchPathOutput "bin" pkgs.qt5.qtbase.qtPluginPrefix [
+    pkgs.qt5.qtbase
+    pkgs.qt5.qtwayland
+    pkgs.qt5.qtsvg
+  ];
+  ccAppDir = pkgs.runCommand "pteid-app-dir" {
+    nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+  } ''
+    # Mirror the middleware's app/ tree: lib and share as whole-dir symlinks;
+    # bin as a fresh dir of per-file symlinks (it also holds the .qm
+    # translations the helper loads) with the helper replaced by a wrapper
+    # that provides the Qt platform plugins the browser process lacks.
+    mkdir -p $out/bin
+    ln -s ${ccMiddleware}/app/lib $out/lib
+    ln -s ${ccMiddleware}/app/share $out/share
+    for f in ${ccMiddleware}/app/bin/*; do
+      ln -s "$f" "$out/bin/$(basename "$f")"
+    done
+    rm $out/bin/pteiddialogsQTsrv
+    # Force XCB (XWayland): this legacy Qt5 dialog renders wrong under Wayland
+    # and its exec() returns Rejected on the OK click, which the module reads
+    # as EIDMW_ERR_PIN_CANCEL (endless PIN re-prompt). XCB fixes both.
+    makeWrapper ${ccMiddleware}/app/bin/pteiddialogsQTsrv $out/bin/pteiddialogsQTsrv \
+      --prefix QT_PLUGIN_PATH : "${ccQtPlugins}" \
+      --set QT_QPA_PLATFORM xcb
+  '';
+in
 
 {
   imports = [
@@ -96,6 +134,10 @@
   # Enable CUPS to print documents.
   services.printing.enable = true;
 
+  # Smartcard / ID-card reader (Advance CR ID237 = Alcor Micro AU9540, CCID).
+  # PC/SC daemon; the CCID driver is included by default.
+  services.pcscd.enable = true;
+
   # Enable sound.
   # hardware.pulseaudio.enable = true;
   # OR
@@ -171,7 +213,21 @@
   programs.firefox={
 	enable = true;
 	nativeMessagingHosts.packages = [ pkgs.tridactyl-native ];
+	# Cartão de Cidadão PKCS#11 module, so Firefox can present the card's
+	# client certificate (e.g. mj.pt / gov sites). MUST live here (the NixOS
+	# module writes /etc/firefox/policies/policies.json, which takes precedence
+	# over the home-manager-wrapped package's distribution/policies.json).
+	policies.SecurityDevices.Add = {
+		"Autenticação.gov (Cartão de Cidadão)" =
+			"${ccMiddleware}/app/lib/libpteidpkcs11.so";
+	};
   };
+
+  # Materialise /app so the PKCS#11 module finds its (Qt-wrapped) PIN-dialog
+  # helper at the path it hardcodes. See the ccAppDir note above.
+  systemd.tmpfiles.rules = [
+    "L+ /app - - - - ${ccAppDir}"
+  ];
 
    services.udev.extraRules = ''
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="0660", GROUP="users", TAG+="uaccess", TAG+="udev-acl"
@@ -209,8 +265,12 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="
   # List packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
-    vim 
-	
+    vim
+
+	#smartcard / id-card reader
+	pcsc-tools   # `pcsc_scan` to test reader + card detection
+	opensc       # generic PKCS#11 driver + `opensc-tool`
+
 	#core
 	linux-manual
 	man-pages
