@@ -30,6 +30,11 @@
 			# inputs.nixpkgs.follows = "nixpkgs"; # flatkpak doesnt have nixpkgs so override fails. but how could flatkpak not have nixpkgs?
 		};
 	xremap-flake.url = "github:xremap/nix-flake";
+	# Noctalia v5 shell (bar, control center, launcher, notifications, lock, screenshots).
+	# Not in nixos-26.05. The `cachix` branch always points at a commit that is
+	# already on noctalia.cachix.org; no `follows`, since overriding nixpkgs
+	# changes the hash and causes cache misses.
+	noctalia.url = "github:noctalia-dev/noctalia/cachix";
 	# Builds sane-spotify: Spotify with spicetify baked in at build time.
 	spicetify-nix = {
 		url = "github:Gerg-L/spicetify-nix";
