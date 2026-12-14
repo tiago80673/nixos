@@ -1,7 +1,19 @@
 {
 	pkgs,
+	lib,
 	...
-}: {
+}:
+let
+	mkEngine =
+		{ name, alias, url, iconHost ? builtins.head (builtins.match "https?://([^/]+).*" url) }:
+		{
+			inherit name;
+			urls = [ { template = url; } ];
+			iconMapObj."16" = "https://icons.duckduckgo.com/ip3/${iconHost}.ico";
+			definedAliases = [ alias ];
+		};
+in
+{
 	programs.firefox = {
 		enable = true; # note that this will create a new firefox profile on ~/.mozilla/firefox with the name bellow. Can check profiles on about:profiles
 		# NOTE: the Cartão de Cidadão PKCS#11 SecurityDevices policy lives in the
@@ -19,128 +31,23 @@
 				# Bookmarks are built in to sideberry
 				"browser.toolbars.bookmarks.visibility" = "never";
 			};
-			search.engines = {
-				# Add custom engines
-				wikipedia-pt = {
-				  name = "Wikipedia (pt)";
-				  urls = [
-					{
-					  template = "https://pt.wikipedia.org/w/index.php?search={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://pt.wikipedia.org/favicon.ico";
-
-				  definedAliases = [ "@wp" ];
-				};
-
-				youtube = {
-				  name = "Youtube";
-				  urls = [
-					{
-					  template = "https://www.youtube.com/results?search_query={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://www.youtube.com/s/desktop/abf9a709/img/favicon_32x32.png";
-
-				  definedAliases = [ "@y" ];
-				};
-
-				web-archive = {
-				  name = "Wayback Machine";
-				  urls = [
-					{
-					  template = "http://web.archive.org/web/{searchTerms}";
-					}
-				  ];
-				  iconMapObj."32" = "https://web-static.archive.org/_static/images/archive.ico";
-
-				  definedAliases = [ "@wa" ];
-				};
+			# Icons come from DuckDuckGo's favicon service, keyed on the URL's host.
+			# Set iconHost when DDG has no icon for that host (it 404s with a placeholder).
+			search.engines = lib.mapAttrs (_: mkEngine) {
+				wikipedia-pt    = { name = "Wikipedia (pt)";  alias = "@wp";  url = "https://pt.wikipedia.org/w/index.php?search={searchTerms}"; };
+				youtube         = { name = "Youtube";         alias = "@y";   url = "https://www.youtube.com/results?search_query={searchTerms}"; };
+				web-archive     = { name = "Wayback Machine"; alias = "@wa";  url = "http://web.archive.org/web/{searchTerms}"; };
+				ask-gpt         = { name = "GPT";             alias = "@gpt"; url = "https://chatgpt.com/?q={searchTerms}"; };
 
 				# NixOS
-				nixos-wiki = {
-				  name = "NixOS Wiki";
-				  urls = [ { template = "https://wiki.nixos.org/w/index.php?search={searchTerms}"; } ];
-				  definedAliases = [ "@nw" ];
-				  iconMapObj."16" = "https://wiki.nixos.org/favicon.ico";
-				};
-				nix-packages = {
-				  name = "Nixpkgs";
-				  urls = [
-					{
-					  template = "https://search.nixos.org/packages?query={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://search.nixos.org/favicon.png";
-				  definedAliases = [ "@np" ];
-				};
-
-				nixos-options = {
-				  name = "NixOS";
-				  urls = [
-					{
-					  template = "https://search.nixos.org/options?query={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://search.nixos.org/favicon.png";
-				  definedAliases = [ "@no" ];
-				};
-
-				nix-flakes = {
-				  name = "Nix Flakes";
-				  urls = [
-					{
-					  template = "https://search.nixos.org/flakes?query={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://search.nixos.org/favicon.png";
-				  definedAliases = [ "@nf" ];
-				};
-
-				my-nixos = {
-				  name = "My NixOS";
-				  urls = [
-					{
-					  template = "https://mynixos.com/search?q={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://mynixos.com/icon.svg";
-				  definedAliases = [ "@na" ];
-				};
-
-				github-nix = {
-				  name = "Github Nix";
-				  urls = [
-					{
-					  template = "https://github.com/search?q=language%3ANix+{searchTerms}&type=code";
-					}
-				  ];
-				  iconMapObj."16" = "https://search.nixos.org/favicon.png";
-				  definedAliases = [ "@ng" ];
-				};
-
-				homemanager-nix= {
-				  name = "Home-Manager";
-				  urls = [
-					{
-					  template = "https://home-manager-options.extranix.com/?query={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://home-manager-options.extranix.com/images/favicon.png";
-				  definedAliases = [ "@nh" ];
-				};
-
-				nvim-nix= {
-				  name = "NixVim";
-				  urls = [
-					{
-					  template = "https://nix-community.github.io/nixvim/plugins/copilot-lsp/index.html?search={searchTerms}";
-					}
-				  ];
-				  iconMapObj."16" = "https://nix-community.github.io/nixvim/favicon.png"; #TODO get better favicon
-				  definedAliases = [ "@nv" ];
-				};
-
+				nixos-wiki      = { name = "NixOS Wiki";      alias = "@nw";  url = "https://wiki.nixos.org/w/index.php?search={searchTerms}"; };
+				nix-packages    = { name = "Nixpkgs";         alias = "@np";  url = "https://search.nixos.org/packages?query={searchTerms}"; iconHost = "nixos.org"; };
+				nixos-options   = { name = "NixOS";           alias = "@no";  url = "https://search.nixos.org/options?query={searchTerms}";  iconHost = "nixos.org"; };
+				nix-flakes      = { name = "Nix Flakes";      alias = "@nf";  url = "https://search.nixos.org/flakes?query={searchTerms}";   iconHost = "nixos.org"; };
+				my-nixos        = { name = "My NixOS";        alias = "@na";  url = "https://mynixos.com/search?q={searchTerms}"; };
+				github-nix      = { name = "Github Nix";      alias = "@ng";  url = "https://github.com/search?q=language%3ANix+{searchTerms}&type=code"; iconHost = "nixos.org"; };
+				homemanager-nix = { name = "Home-Manager";    alias = "@nh";  url = "https://home-manager-options.extranix.com/?query={searchTerms}"; };
+				nvim-nix        = { name = "NixVim";          alias = "@nv";  url = "https://nix-community.github.io/nixvim/plugins/copilot-lsp/index.html?search={searchTerms}"; iconHost = "nixos.org"; };
 			};
 			userChrome = ''
 				/* Only show close button on the active tab */
