@@ -343,7 +343,6 @@ SUBSYSTEM=="block", ENV{ID_PATH}=="*-usb-*", ENV{UDISKS_SYSTEM}="0"
     gnumake
     llvmPackages_19.openmp
     gcc
-    ferdium
     resources
     docker
     docker-compose
@@ -354,8 +353,15 @@ SUBSYSTEM=="block", ENV{ID_PATH}=="*-usb-*", ENV{UDISKS_SYSTEM}="0"
 	numactl
 	file	
 	anydesk
+	scrcpy # mirror/control an Android device over USB (drives the phone from here)
+	android-tools # `adb`, which scrcpy talks to. The old `programs.adb.enable`
+	              # was removed in 26.05: systemd 258 emits the uaccess udev
+	              # rules itself, so no `adbusers` group is needed any more.
+	drawing
   ];
+
 	virtualisation.waydroid.enable = true;
+	virtualisation.waydroid.package = pkgs.waydroid-nftables; #new kernels use nftables instead
 
 	services.grafana = {
 		enable = false;
