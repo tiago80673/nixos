@@ -36,10 +36,11 @@
 				};
 			};
 		};
-	home.packages = [
+	home.packages = with pkgs; [
 				# inputs.nixpkgs-for-stremio.legacyPackages.${pkgs.stdenv.hostPlatform.system}.stremio
 				# pkgs.unstable.stremio-linux-shell
-				pkgs.vlc
+				vlc
+				discord-phoenix # vendored in pkgs/ until nixpkgs#600743 lands
 			];
 
 	# Claude Code, managed declaratively so MCP servers can be registered here
