@@ -79,6 +79,9 @@ in
   networking.nameservers = ["1.1.1.1" "1.0.0.1"];
   networking.resolvconf.dnsSingleRequest = true;
   networking.hostId = "72fc596a";
+  # Root is on ZFS. 26.11 flips this default to false; keep forcing the import
+  # so a pool last imported elsewhere (e.g. a rescue USB) still boots.
+  boot.zfs.forceImportRoot = true;
   networking.hostName = "piupiu"; # Define your hostname.
   # Pick only one of the below networking options.
   # networking.wireless.enable = true; # Enables wireless support via wpa_supplicant.
@@ -348,7 +351,7 @@ SUBSYSTEM=="block", ENV{ID_PATH}=="*-usb-*", ENV{UDISKS_SYSTEM}="0"
     docker-compose
 	libreoffice-qt6
 	foliate	
-	unstable.antigravity-fhs
+	unstable.antigravity-ide-fhs
 	kitty
 	numactl
 	file	

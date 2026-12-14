@@ -52,9 +52,9 @@ in
   # hardware watchdog (iTCO) so a hard freeze, or a reboot that gets stuck,
   # resets the machine.
   boot.kernel.sysctl."kernel.panic" = 10;
-  systemd.watchdog = {
-    runtimeTime = "30s";
-    rebootTime = "2min";
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "30s";
+    RebootWatchdogSec = "2min";
   };
 
   # Never suspend/hibernate (also blocks GNOME's idle auto-suspend), and
