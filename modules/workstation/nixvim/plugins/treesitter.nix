@@ -5,11 +5,11 @@
       enable = true;
       nixGrammars = true;
       nixvimInjections = true;
-      settings = {
-		highlight.enable = true;
-        indent.enable = true;
-		highlight.disable = [ "latex" ];
+      highlight = {
+        enable = true;
+        disable = [ "latex" ];
       };
+      indent.enable = true;
       # Hide code in foldings and allow expanding
       folding.enable = true;
     };
