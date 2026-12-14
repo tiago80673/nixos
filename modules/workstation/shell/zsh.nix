@@ -1,4 +1,10 @@
 {...}:{
+	# Ctrl-R fuzzy history search (also Ctrl-T for files, Alt-C for cd)
+	programs.fzf = {
+		enable = true;
+		enableZshIntegration = true;
+	};
+
 	programs.zsh = {
 		enable = true;
 		autocd = true;
@@ -59,6 +65,58 @@
 		# Ask Claude a single question right from the command line
 		siteFunctions.ask = ''
   claude -p "$*"
+		'';
+
+		# WhatsApp in Waydroid: `wpp` launches it, `wpp update` installs the latest official APK,
+		# `wpp grab` copies photos/videos (incl. view-once) saved since the last grab to ~/Downloads/WhatsApp
+		# (`wpp grab all` ignores the last-grab marker)
+		siteFunctions.wpp = ''
+  if [ "$1" = "grab" ]; then
+	local wd="$HOME/.local/share/waydroid/data" out="$HOME/Downloads/WhatsApp"
+	local app="$wd/data/com.whatsapp/files" media="$wd/media/0/Android/media/com.whatsapp/WhatsApp/Media"
+	local stamp="$out/.last-grab" start="$out/.grab-start" f mime ext name n=0 since=()
+	mkdir -p "$out"
+	[ "$2" != all ] && [ -e "$stamp" ] && since=(-newer "$stamp")
+	sudo -v || return 1
+	touch "$start"
+	sudo find "$media" "$app" -type f "''${since[@]}" -not -name '.*' -not -path "$media/.*" \
+	  -not \( -path "$app/*" -size -20k \) \
+	  -not -path '*/Sent/*' -not -path '*/Logs/*' \
+	  -not -ipath '*sticker*' -not -ipath '*avatar*' -not -ipath '*profile*' -print0 2>/dev/null |
+	while IFS= read -r -d "" f; do
+	  mime=$(sudo file -b --mime-type "$f")
+	  case "$mime" in image/*|video/*) ;; *) continue ;; esac
+	  ext="''${mime#*/}"; [ "$ext" = jpeg ] && ext=jpg; [ "$ext" = quicktime ] && ext=mov
+	  name="''${f:t}"; [[ "$name" == *.* ]] || name="$name.$ext"
+	  [[ "$f" == "$app"/* ]] && name="viewonce-$name"
+	  [ -e "$out/$name" ] && continue
+	  sudo cat "$f" > "$out/$name" && echo "  $name" && n=$((n+1))
+	done
+	mv "$start" "$stamp"
+	echo "Copied $n new file(s) to $out"
+	[ "$n" -eq 0 ] && echo "Nothing new - make sure the media finished downloading in WhatsApp, or try: wpp grab all"
+	[ "$n" -gt 0 ] && xdg-open "$out" >/dev/null 2>&1 &!
+	return
+  fi
+
+  if ! waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING'; then
+	echo "Starting Waydroid session..."
+	setsid -f waydroid session start >/dev/null 2>&1
+	until waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING'; do sleep 1; done
+	sleep 5
+  fi
+
+  if [ "$1" = "update" ]; then
+	local url apk="$HOME/Downloads/WhatsApp-latest.apk"
+	url=$(curl -sL -A 'Mozilla/5.0' https://www.whatsapp.com/android/ \
+	  | grep -oE 'https://scontent[^"]*\.apk[^"]*' | head -1 | sed 's/&amp;/\&/g')
+	[ -z "$url" ] && { echo "Error: couldn't find APK link on whatsapp.com"; return 1; }
+	curl -L -A 'Mozilla/5.0' -o "$apk" "$url" || return 1
+	waydroid app install "$apk" && echo "WhatsApp updated."
+	return
+  fi
+
+  waydroid app launch com.whatsapp
 		'';
 
 
