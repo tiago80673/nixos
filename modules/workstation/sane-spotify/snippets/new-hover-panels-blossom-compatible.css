@@ -1,7 +1,10 @@
 /* Left sidebar as a hover panel, Blossom-compatible (custom) */
 #Desktop_LeftSidebar_Id {
+  /* Invisible strip left on screen that opens the panel. Wider is easier to
+     hit, but it covers (and takes clicks from) that much of the main view. */
+  --hover-strip: 16px;
   position: absolute;
-  left: -280px;
+  left: calc(var(--hover-strip) - 288px);
   width: 288px;
   height: 100%;
   background-color: var(--spice-background);
@@ -12,4 +15,12 @@
 #Desktop_LeftSidebar_Id:hover {
   left: 0;
   opacity: 1;
+}
+/* Collapsed library: only as wide as the covers (72px + 8px margin) */
+#Desktop_LeftSidebar_Id:has(.main-yourLibraryX-headerIsCollapsed) {
+  width: 80px;
+  left: calc(var(--hover-strip) - 80px);
+}
+#Desktop_LeftSidebar_Id:has(.main-yourLibraryX-headerIsCollapsed):hover {
+  left: 0;
 }
