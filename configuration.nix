@@ -66,7 +66,15 @@ in
   environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 20; # cap boot menu entries / kept generations
   boot.loader.efi.canTouchEfiVariables = true;
+
+  # Automatically garbage-collect old generations so the store doesn't fill the disk.
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+  };
 
   networking.nameservers = ["1.1.1.1" "1.0.0.1"];
   networking.resolvconf.dnsSingleRequest = true;
