@@ -1,0 +1,484 @@
+From 65f84b4978739a0937cb3484b1c74b1fb6a0cdfa Mon Sep 17 00:00:00 2001
+From: tiagoc <trrncx@gmail.com>
+Date: Mon, 30 Nov 2026 17:07:43 +0000
+Subject: [PATCH] feat(weather): saved addresses with a location menu in the
+ weather tab
+
+---
+ assets/translations/en.json                   |   5 +
+ docs/user/services/location.mdx               |   7 +
+ example.toml                                  |   1 +
+ src/config/config_types.h                     |   3 +
+ src/config/schema/config_schema_system.cpp    |   1 +
+ .../control_center/control_center_panel.cpp   |   4 +-
+ src/shell/control_center/tabs/weather_tab.cpp | 203 +++++++++++++++++-
+ src/shell/control_center/tabs/weather_tab.h   |  24 ++-
+ .../settings/settings_registry_location.cpp   |   5 +
+ 9 files changed, 243 insertions(+), 10 deletions(-)
+
+diff --git a/assets/translations/en.json b/assets/translations/en.json
+index f3d224da1..27bd68bd1 100644
+--- a/assets/translations/en.json
++++ b/assets/translations/en.json
+@@ -560,6 +560,7 @@
+       "weather": "Weather"
+     },
+     "weather": {
++      "change-location": "Change location",
+       "daily": {
+         "tooltip": {
+           "condition": "Condition",
+@@ -3237,6 +3238,10 @@
+           "description": "Detect your location automatically from your IP address via noctalia.dev",
+           "label": "Auto-Locate (IP)"
+         },
++        "location-saved-addresses": {
++          "description": "Addresses to switch between from the weather tab of the control center",
++          "label": "Saved Addresses"
++        },
+         "longitude": {
+           "description": "Manual longitude for the sunrise/sunset schedule, used when auto-locate and address are off",
+           "label": "Longitude"
+diff --git a/docs/user/services/location.mdx b/docs/user/services/location.mdx
+index 2bb38a038..277c058ae 100644
+--- a/docs/user/services/location.mdx
++++ b/docs/user/services/location.mdx
+@@ -11,6 +11,7 @@ sidebar:
+ [location]
+ auto_locate = false            # resolve coordinates from your IP address when true
+ address     = "Toronto, ON"    # geocoded when auto_locate = false and non-empty
++# saved_addresses = ["Toronto, ON", "Montreal, QC"]  # switch between them from the weather tab
+ # latitude  = 52.5200          # manual coordinates, used when auto_locate and address are off
+ # longitude = 13.4050
+ 
+@@ -26,6 +27,12 @@ Coordinates resolve in this order: **`auto_locate` (IP) → `address` (geocoded)
+ 
+ Once coordinates are known, sunrise and sunset are computed astronomically for your position and change with the seasons. This is the default, and it is all most people need.
+ 
++## Saved addresses
++
++If you move between a few places, list them in `saved_addresses`. The control-center **Weather** tab then shows a small **⋮** button next to the location name; it opens a menu of your saved addresses, and picking one sets `address` and turns `auto_locate` off.
++
++The location in use is always in the menu and marked, so it never points at the wrong place: with `auto_locate = true` a **Current** entry is listed and selected (pick it to return to IP-based location), and an `address` that is not in the list gets an entry of its own.
++
+ ## Custom schedule
+ 
+ Set `custom_schedule = true` to drive day and night from `sunset`/`sunrise` instead, which is useful if you want night light and a dark theme on a fixed routine rather than on the actual sun.
+diff --git a/example.toml b/example.toml
+index d990e5a36..379134d71 100644
+--- a/example.toml
++++ b/example.toml
+@@ -370,6 +370,7 @@ temperature_night    = 4000         # Kelvin
+ [location]
+ auto_locate      = false             # resolve coordinates from IP when true
+ address          = ""                # e.g. "Toronto, ON"; geocoded when auto_locate = false
++# saved_addresses = ["Toronto, ON", "Montreal, QC"]  # switch between them from the weather tab (⋮ next to the location)
+ # latitude       = 52.5200           # manual coordinates, used when auto_locate and address are off
+ # longitude      = 13.4050
+ # custom_schedule = true    # schedule day/night from the times below instead of coordinates
+diff --git a/src/config/config_types.h b/src/config/config_types.h
+index 11bc1eab3..0c673d962 100644
+--- a/src/config/config_types.h
++++ b/src/config/config_types.h
+@@ -1672,6 +1672,9 @@ struct LocationConfig {
+   std::string sunrise;         // HH:MM day start, used only when customSchedule is true
+   std::optional<double> latitude;
+   std::optional<double> longitude;
++  // Addresses offered in the control-center weather tab's location menu. Picking one writes
++  // it to `address` (and turns auto_locate off).
++  std::vector<std::string> savedAddresses;
+ 
+   bool operator==(const LocationConfig&) const = default;
+ };
+diff --git a/src/config/schema/config_schema_system.cpp b/src/config/schema/config_schema_system.cpp
+index ccff4e50c..3c4fcc929 100644
+--- a/src/config/schema/config_schema_system.cpp
++++ b/src/config/schema/config_schema_system.cpp
+@@ -130,6 +130,7 @@ namespace noctalia::config::schema {
+     static const Schema<LocationConfig> s = {
+         field(&LocationConfig::autoLocate, "auto_locate"),
+         field(&LocationConfig::address, "address"),
++        field(&LocationConfig::savedAddresses, "saved_addresses"),
+         field(&LocationConfig::customSchedule, "custom_schedule"),
+         field(&LocationConfig::sunset, "sunset"),
+         field(&LocationConfig::sunrise, "sunrise"),
+diff --git a/src/shell/control_center/control_center_panel.cpp b/src/shell/control_center/control_center_panel.cpp
+index 5029e5cfe..f672ecb6e 100644
+--- a/src/shell/control_center/control_center_panel.cpp
++++ b/src/shell/control_center/control_center_panel.cpp
+@@ -61,7 +61,9 @@ ControlCenterPanel::ControlCenterPanel(const ControlCenterServices& services) {
+       services.audio, services.easyEffects, services.mpris, services.config, wayland,
+       PanelManager::instance().renderContext()
+   );
+-  m_tabs[tabIndex(TabId::Weather)] = std::make_unique<WeatherTab>(services.weather, services.config);
++  m_tabs[tabIndex(TabId::Weather)] = std::make_unique<WeatherTab>(
++      services.weather, services.config, wayland, PanelManager::instance().renderContext()
++  );
+   m_tabs[tabIndex(TabId::Calendar)] =
+       std::make_unique<CalendarTab>(services.config, services.calendar, services.platform);
+   m_tabs[tabIndex(TabId::Notifications)] =
+diff --git a/src/shell/control_center/tabs/weather_tab.cpp b/src/shell/control_center/tabs/weather_tab.cpp
+index 976ad09df..33cf03244 100644
+--- a/src/shell/control_center/tabs/weather_tab.cpp
++++ b/src/shell/control_center/tabs/weather_tab.cpp
+@@ -1,11 +1,13 @@
+ #include "shell/control_center/tabs/weather_tab.h"
+ 
+ #include "config/config_service.h"
++#include "core/deferred_call.h"
+ #include "core/log.h"
+ #include "i18n/i18n.h"
+ #include "render/animation/animation.h"
+ #include "render/animation/animation_manager.h"
+ #include "render/scene/input_area.h"
++#include "render/scene/node.h"
+ #include "render/scene/tooltip_content.h"
+ #include "shell/panel/panel_manager.h"
+ #include "shell/render/weather_effect_node.h"
+@@ -13,6 +15,9 @@
+ #include "time/time_format.h"
+ #include "ui/builders.h"
+ #include "ui/controls/box.h"
++#include "ui/controls/button.h"
++#include "ui/controls/context_menu.h"
++#include "ui/controls/context_menu_popup.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -74,7 +79,10 @@ namespace {
+ 
+ } // namespace
+ 
+-WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weather(weather), m_config(config) {
++WeatherTab::WeatherTab(
++    WeatherService* weather, ConfigService* config, WaylandConnection* wayland, RenderContext* renderContext
++)
++    : m_weather(weather), m_config(config), m_wayland(wayland), m_renderContext(renderContext) {
+   m_forecastRows.fill(nullptr);
+   m_forecastSeparators.fill(nullptr);
+   m_forecastIconSlots.fill(nullptr);
+@@ -85,6 +93,8 @@ WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weath
+   m_forecastHitAreas.fill(nullptr);
+ }
+ 
++WeatherTab::~WeatherTab() { m_aliveGuard.reset(); }
++
+ std::unique_ptr<Flex> WeatherTab::create() {
+   const float scale = contentScale();
+   auto tab = ui::row({
+@@ -187,13 +197,26 @@ std::unique_ptr<Flex> WeatherTab::create() {
+               .color = colorSpecFromRole(ColorRole::OnSurface),
+               .maxLines = 1,
+           }),
+-          ui::label({
+-              .out = &m_updatedLabel,
+-              .text = " ",
+-              .fontSize = Style::fontSizeCaption * scale,
+-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+-              .maxLines = 1,
+-          }),
++          ui::row(
++              {.align = FlexAlign::Center, .gap = Style::spaceXs * scale},
++              ui::label({
++                  .out = &m_updatedLabel,
++                  .text = " ",
++                  .fontSize = Style::fontSizeCaption * scale,
++                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
++                  .maxLines = 1,
++              }),
++              ui::button({
++                  .out = &m_locationCardButton,
++                  .glyph = "dots-vertical",
++                  .glyphSize = Style::fontSizeCaption * scale,
++                  .variant = ButtonVariant::Ghost,
++                  .tooltip = i18n::tr("control-center.weather.change-location"),
++                  .padding = Style::spaceXs * 0.5F * scale,
++                  .visible = false,
++                  .onClick = [this] { toggleLocationMenu(m_locationCardButton); },
++              })
++          ),
+           ui::label({
+               .out = &m_statusLabel,
+               .text = " ",
+@@ -433,6 +456,16 @@ std::unique_ptr<Flex> WeatherTab::create() {
+ 
+   forecastColumn->addChild(std::move(forecastRowsContainer));
+   tab->addChild(std::move(forecastColumn));
++
++  if (m_wayland != nullptr && m_renderContext != nullptr) {
++    m_locationMenuPopup = std::make_unique<ContextMenuPopup>(*m_wayland, *m_renderContext);
++    m_locationMenuPopup->setOnActivate([this](const ContextMenuControlEntry& entry) {
++      if (entry.id >= 0) {
++        selectLocation(static_cast<std::size_t>(entry.id));
++      }
++    });
++  }
++
+   return tab;
+ }
+ 
+@@ -551,9 +584,22 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
+     }
+   }
+ 
++  // With the location menu button shown, a long location name would widen the text column past
++  // the card (which clips it) and push the button out of view. Measure the column without the
++  // name, then cap it below. Without the button the label keeps its old, uncapped behavior.
++  const bool locationMenuShown = m_locationCardButton != nullptr && m_locationCardButton->visible();
++  if (m_updatedLabel != nullptr) {
++    m_updatedLabel->setMaxWidth(locationMenuShown ? 1.0F : 0.0F);
++  }
++
+   m_rootLayout->setSize(contentWidth, bodyHeight);
+   m_rootLayout->layout(renderer);
+ 
++  if (m_updatedLabel != nullptr && locationMenuShown) {
++    const float menuButtonWidth = m_locationCardButton->width() + Style::spaceXs * scale;
++    m_updatedLabel->setMaxWidth(std::max(1.0F, m_currentText->width() - menuButtonWidth));
++  }
++
+   const float leftColumnWidth = m_leftColumn != nullptr
+       ? std::max(0.0F, m_leftColumn->width() - (m_leftColumn->paddingLeft() + m_leftColumn->paddingRight()))
+       : contentWidth;
+@@ -734,6 +780,143 @@ void WeatherTab::setForecastVisibleRowCount(std::size_t count) {
+   }
+ }
+ 
++void WeatherTab::syncLocationMenu() {
++  if (m_config == nullptr) {
++    return;
++  }
++  const auto& location = m_config->config().location;
++
++  // The active location always gets an entry, so the menu never marks a place that is not
++  // in use: auto-locate shows as "Current", an unsaved address as its own entry.
++  std::vector<std::optional<std::string>> targets;
++  std::size_t selected = 0;
++  if (!location.savedAddresses.empty()) {
++    if (location.autoLocate) {
++      targets.emplace_back(std::nullopt);
++    } else if (!location.address.empty()
++               && std::ranges::find(location.savedAddresses, location.address) == location.savedAddresses.end()) {
++      targets.emplace_back(location.address);
++    }
++    for (const auto& address : location.savedAddresses) {
++      if (!location.autoLocate && address == location.address) {
++        selected = targets.size();
++      }
++      targets.emplace_back(address);
++    }
++  }
++  const bool any = !targets.empty();
++  if (m_locationCardButton != nullptr) {
++    m_locationCardButton->setVisible(any);
++  }
++  if (!any) {
++    closeLocationMenu();
++  }
++
++  m_locationMenuTargets = std::move(targets);
++  m_locationMenuSelected = selected;
++}
++
++void WeatherTab::toggleLocationMenu(Button* anchor) {
++  if (m_locationMenuPopup == nullptr || anchor == nullptr || m_locationMenuTargets.empty()) {
++    return;
++  }
++  if (m_locationMenuPopup->isOpen()) {
++    closeLocationMenu();
++    return;
++  }
++
++  std::vector<ContextMenuControlEntry> entries;
++  entries.reserve(m_locationMenuTargets.size());
++  for (std::size_t i = 0; i < m_locationMenuTargets.size(); ++i) {
++    const auto& target = m_locationMenuTargets[i];
++    entries.push_back({
++        .id = static_cast<std::int32_t>(i),
++        .label = target.has_value() ? *target : i18n::tr("location.locations.current"),
++        .radio = true,
++        .toggleState = i == m_locationMenuSelected ? 1 : 0,
++    });
++  }
++
++  const auto parentCtx = PanelManager::instance().fallbackPopupParentContext();
++  if (!parentCtx.has_value()) {
++    return;
++  }
++  float anchorAbsX = 0.0F;
++  float anchorAbsY = 0.0F;
++  Node::absolutePosition(anchor, anchorAbsX, anchorAbsY);
++
++  if (m_config != nullptr) {
++    m_locationMenuPopup->setShadowConfig(m_config->config().shell.shadow);
++  }
++  PanelManager::instance().beginAttachedPopup(parentCtx->surface);
++  PanelManager::instance().setActivePopup(m_locationMenuPopup.get());
++  m_locationMenuPopup->setOnDismissed([parentSurface = parentCtx->surface] {
++    PanelManager::instance().clearActivePopup();
++    PanelManager::instance().endAttachedPopup(parentSurface);
++  });
++
++  const float scale = contentScale();
++  m_locationMenuPopup->open(
++      ContextMenuPopupRequest{
++          .entries = std::move(entries),
++          .minMenuWidth = Style::controlHeightLg * 4.0F * scale,
++          .maxMenuWidth = Style::menuAutoMaxWidth * scale,
++          .maxVisible = 10,
++          .anchor =
++              PopupAnchorRect{
++                  .x = static_cast<std::int32_t>(anchorAbsX),
++                  .y = static_cast<std::int32_t>(anchorAbsY),
++                  .width = static_cast<std::int32_t>(anchor->width()),
++                  .height = static_cast<std::int32_t>(anchor->height()),
++              },
++          .parent =
++              PopupSurfaceParent{
++                  .attach = parentCtx->attach,
++                  .output = parentCtx->output,
++              },
++          .pointerParentSurface = parentCtx->surface,
++      }
++  );
++}
++
++void WeatherTab::closeLocationMenu() {
++  if (m_locationMenuPopup != nullptr && m_locationMenuPopup->isOpen()) {
++    m_locationMenuPopup->close();
++    PanelManager::instance().clearActivePopup();
++  }
++}
++
++bool WeatherTab::dismissTransientUi() {
++  if (m_locationMenuPopup == nullptr || !m_locationMenuPopup->isOpen()) {
++    return false;
++  }
++  closeLocationMenu();
++  return true;
++}
++
++void WeatherTab::selectLocation(std::size_t index) {
++  if (index >= m_locationMenuTargets.size()) {
++    return;
++  }
++  const std::optional<std::string> target = m_locationMenuTargets[index];
++  // Committing config from inside the menu's activate callback would rebuild the tab mid-dispatch.
++  const std::weak_ptr<void> aliveGuard = m_aliveGuard;
++  DeferredCall::callLater([this, aliveGuard, target] {
++    if (aliveGuard.expired() || m_config == nullptr) {
++      return;
++    }
++    const auto& location = m_config->config().location;
++    if (!target.has_value()) {
++      m_config->setOverride({"location", "auto_locate"}, true);
++    } else if (location.autoLocate) {
++      m_config->setOverrides({{{"location", "address"}, *target}, {{"location", "auto_locate"}, false}});
++    } else if (location.address != *target) {
++      m_config->setOverride({"location", "address"}, *target);
++    }
++    PanelManager::instance().refresh();
++  });
++}
++
+ void WeatherTab::showLocationPrompt(bool show) {
+   if (m_locationPrompt != nullptr) {
+     m_locationPrompt->setVisible(show);
+@@ -758,6 +941,9 @@ void WeatherTab::onClose() {
+   m_locationPromptBody = nullptr;
+   m_forecastColumn = nullptr;
+   m_forecastViewPicker = nullptr;
++  closeLocationMenu();
++  m_locationCardButton = nullptr;
++  m_locationMenuTargets.clear();
+   m_statusLabel = nullptr;
+   m_currentGlyph = nullptr;
+   m_currentTempLabel = nullptr;
+@@ -800,6 +986,7 @@ void WeatherTab::sync(Renderer& renderer) {
+   }
+ 
+   showLocationPrompt(false);
++  syncLocationMenu();
+ 
+   const bool showLocation = m_config == nullptr || m_config->config().shell.showLocation;
+   if (m_updatedLabel != nullptr) {
+diff --git a/src/shell/control_center/tabs/weather_tab.h b/src/shell/control_center/tabs/weather_tab.h
+index f5498cb99..e866aff3d 100644
+--- a/src/shell/control_center/tabs/weather_tab.h
++++ b/src/shell/control_center/tabs/weather_tab.h
+@@ -8,8 +8,16 @@
+ 
+ #include <array>
+ #include <cstdint>
++#include <memory>
++#include <optional>
++#include <string>
++#include <vector>
+ 
+ class Box;
++class Button;
++class ContextMenuPopup;
++class RenderContext;
++class WaylandConnection;
+ class WeatherEffectNode;
+ class Flex;
+ class Glyph;
+@@ -23,10 +31,12 @@ struct WeatherSnapshot;
+ 
+ class WeatherTab : public Tab {
+ public:
+-  WeatherTab(WeatherService* weather, ConfigService* config);
++  WeatherTab(WeatherService* weather, ConfigService* config, WaylandConnection* wayland, RenderContext* renderContext);
++  ~WeatherTab() override;
+ 
+   std::unique_ptr<Flex> create() override;
+   void onClose() override;
++  bool dismissTransientUi() override;
+   void onFrameTick(float deltaMs, Renderer& renderer) override;
+ 
+ private:
+@@ -46,6 +56,10 @@ private:
+   void syncDailyForecast(Renderer& renderer, const WeatherSnapshot& snapshot);
+   void syncHourlyForecast(Renderer& renderer, const WeatherSnapshot& snapshot);
+   void showLocationPrompt(bool show);
++  void syncLocationMenu();
++  void selectLocation(std::size_t index);
++  void toggleLocationMenu(Button* anchor);
++  void closeLocationMenu();
+   void hideEffect();
+   static std::string todayIso(std::int32_t utcOffsetSeconds);
+   static std::string hourLabel(const std::string& isoTime, const std::string& timeFormat);
+@@ -68,6 +82,14 @@ private:
+   Flex* m_forecastColumn = nullptr;
+   Flex* m_forecastRowsContainer = nullptr;
+   Segmented* m_forecastViewPicker = nullptr;
++  WaylandConnection* m_wayland = nullptr;
++  RenderContext* m_renderContext = nullptr;
++  Button* m_locationCardButton = nullptr;
++  std::unique_ptr<ContextMenuPopup> m_locationMenuPopup;
++  // Address behind each menu entry; std::nullopt is the auto-located "Current" entry.
++  std::vector<std::optional<std::string>> m_locationMenuTargets;
++  std::size_t m_locationMenuSelected = 0;
++  std::shared_ptr<void> m_aliveGuard = std::make_shared<int>(0);
+   Label* m_statusLabel = nullptr;
+   Glyph* m_currentGlyph = nullptr;
+   Label* m_currentTempLabel = nullptr;
+diff --git a/src/shell/settings/settings_registry_location.cpp b/src/shell/settings/settings_registry_location.cpp
+index d6ca9c744..8db6a54ce 100644
+--- a/src/shell/settings/settings_registry_location.cpp
++++ b/src/shell/settings/settings_registry_location.cpp
+@@ -39,6 +39,11 @@ namespace settings::registry {
+       e.visibleWhen = autoLocateOff;
+       entries.push_back(std::move(e));
+     }
++    entries.push_back(makeEntry(
++        SettingsSection::Location, "location", tr("settings.schema.services.location-saved-addresses.label"),
++        tr("settings.schema.services.location-saved-addresses.description"), {"location", "saved_addresses"},
++        ListSetting{.items = cfg.location.savedAddresses}, "location address city saved favorite switch weather"
++    ));
+     // Manual coordinates: shown only when no network location is configured (auto-locate off
+     // and no address). The address gate is build-time; the auto-locate gate is evaluated live.
+     const SettingVisibility manualLocationHidden = [](const Config&) { return false; };
+-- 
+2.54.0
+

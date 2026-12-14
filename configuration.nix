@@ -38,8 +38,6 @@
 		];
 	};
 
-	programs.hyprland.enable = true;
-
   nix = {
     registry = {
       self.flake = inputs.self;
@@ -256,14 +254,7 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="
 	libreoffice-qt6
 	foliate	
 	unstable.antigravity-fhs
-	#hyprland, should move this elsewhere
 	kitty
-	waybar
-	wofi
-	dunst
-	grim
-	slurp
-	pamixer
 	numactl
 	file	
 	anydesk

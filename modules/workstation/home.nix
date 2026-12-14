@@ -20,7 +20,6 @@
 		./sane-spotify
 		./gnome.nix
 		./shell/zsh.nix
-		./hyprland
 		./kitty/kitty.nix
     ];
 

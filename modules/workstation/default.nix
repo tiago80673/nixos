@@ -6,5 +6,6 @@
 	inputs.xremap-flake.nixosModules.default
 	./xremap.nix
 	./remote-access.nix
+	./tiling # hyprland + niri sessions with noctalia, alongside gnome
     ];
 }
