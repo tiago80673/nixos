@@ -16,6 +16,7 @@
         inputs.nix-flatpak.homeManagerModules.nix-flatpak
 		./firefox.nix
 		./ncspot.nix
+		./htop.nix
 		./spotify.nix
 		./sane-spotify
 		./gnome.nix
