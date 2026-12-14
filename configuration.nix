@@ -238,7 +238,14 @@ in
 
    services.udev.extraRules = ''
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="0660", GROUP="users", TAG+="uaccess", TAG+="udev-acl"
-''; # allow vial detection
+SUBSYSTEM=="block", ENV{ID_PATH}=="*-usb-*", ENV{UDISKS_SYSTEM}="0"
+''; # allow vial detection; and treat USB-attached disks as removable.
+    # The Verbatim enclosure speaks UAS with ATA passthrough, so udev reports
+    # ID_BUS=ata and removable=0. udisks2 then classes it as an internal
+    # system disk and every mount needs polkit admin auth
+    # (filesystem-mount-system). UDISKS_SYSTEM=0 puts it back on the normal
+    # removable-media path, so it mounts from the file manager without a
+    # password prompt.
 
 
 
@@ -287,6 +294,8 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="
 	ripgrep
 	google-chrome
 	usbutils
+	cryptsetup # LUKS tooling; also lets udisks2 prompt-and-mount the
+	           # encrypted Verbatim USB drive from the file manager
 	libva-utils # `vainfo` — verify VA-API hardware video decode works
 	unzip
 	python313
