@@ -7,6 +7,7 @@
 	./xremap.nix
 	./mouse-lights.nix
 	./remote-access.nix
+	./gaming.nix
 	./tiling # hyprland + niri sessions with noctalia, alongside gnome
     ];
 }
