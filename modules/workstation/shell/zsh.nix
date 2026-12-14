@@ -1,4 +1,4 @@
-{...}:{
+{ config, ... }:{
 	# Ctrl-R fuzzy history search (also Ctrl-T for files, Alt-C for cd)
 	programs.fzf = {
 		enable = true;
@@ -7,6 +7,8 @@
 
 	programs.zsh = {
 		enable = true;
+		# Keep .zshrc/.zshenv in ~ (legacy default for stateVersion < 26.05).
+		dotDir = config.home.homeDirectory;
 		autocd = true;
 		defaultKeymap = "emacs";
 

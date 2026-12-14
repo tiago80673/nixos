@@ -15,6 +15,8 @@ let
 in
 {
 	programs.firefox = {
+		# Keep profiles in ~/.mozilla/firefox (legacy default for stateVersion < 26.05).
+		configPath = ".mozilla/firefox";
 		enable = true; # note that this will create a new firefox profile on ~/.mozilla/firefox with the name bellow. Can check profiles on about:profiles
 		# NOTE: the Cartão de Cidadão PKCS#11 SecurityDevices policy lives in the
 		# SYSTEM firefox config (configuration.nix), because /etc/firefox/policies
