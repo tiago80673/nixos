@@ -5,6 +5,7 @@
 	./flatpak.nix
 	inputs.xremap-flake.nixosModules.default
 	./xremap.nix
+	./mouse-lights.nix
 	./remote-access.nix
 	./tiling # hyprland + niri sessions with noctalia, alongside gnome
     ];
