@@ -45,6 +45,22 @@
   echo "Now editable: $file"
 		'';
 
+		# Opt out of the skills CLI's telemetry for `npx skills` only. Not a global
+		# session var: Claude Code also reads DISABLE_TELEMETRY and it disables
+		# feature flags, which hides /remote-control.
+		siteFunctions.npx = ''
+  if [[ "$1" == skills* ]]; then
+	DISABLE_TELEMETRY=1 command npx "$@"
+  else
+	command npx "$@"
+  fi
+		'';
+
+		# Ask Claude a single question right from the command line
+		siteFunctions.ask = ''
+  claude -p "$*"
+		'';
+
 
 
 

@@ -41,6 +41,8 @@
 				# pkgs.unstable.stremio-linux-shell
 				vlc
 				discord-phoenix # vendored in pkgs/ until nixpkgs#600743 lands
+				claude-monitor
+				nodejs # for `npx skills` (skills.sh CLI); skills install imperatively to ~/.claude/skills
 			];
 
 	# Claude Code, managed declaratively so MCP servers can be registered here
@@ -54,6 +56,23 @@
 		# generations that Hydra retires, silently returning stale package data.
 		mcpServers.nixos.command = "${pkgs.unstable.mcp-nixos}/bin/mcp-nixos";
 	};
+
+	# settings.json is kept OUT of the nix store (mkOutOfStoreSymlink) so it
+	# stays writable: Claude Code's interactive changes (/config, /model,
+	# plugins) still persist, and the file is git-tracked in the repo.
+	# Key reason it lives here: cleanupPeriodDays. Claude Code defaults to
+	# deleting session transcripts under ~/.claude/projects after 30 days;
+	# 3650 keeps them ~forever. (A default reset once wiped old chats.)
+	# Linked via activation instead of home.file + mkOutOfStoreSymlink: that
+	# produces a 2-hop chain through the read-only store, and Claude Code only
+	# resolves one hop before writing its temp file -> EROFS on /effort, /model.
+	# https://github.com/anthropics/claude-code/issues/78162
+	home.activation.claudeSettingsLink =
+		config.lib.dag.entryAfter [ "linkGeneration" ] ''
+			run mkdir -p "$HOME/.claude"
+			run ln -sfn $VERBOSE_ARG \
+				"$HOME/nixos/dots/claude/settings.json" "$HOME/.claude/settings.json"
+		'';
 
 	home.file.".config/nixpkgs" = {
 		# source = "${config.home.homeDirectory}/nixos/dots/nixpkgs"; #better but idk why not working
