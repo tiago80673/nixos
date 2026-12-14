@@ -14,6 +14,10 @@ in
 {
   services.tailscale = {
     enable = true;
+    # Exit node: lets tailnet devices (e.g. the phone) route all their
+    # internet traffic through piupiu. "server" turns on IP forwarding.
+    # Still needs approving once in the admin console (Edit route settings).
+    useRoutingFeatures = "server";
     # Tailscale SSH: authenticates with tailnet identity, so any of my tailnet
     # devices can `ssh tiagoc@piupiu` without managing keys.
     # --accept-dns=true: MagicDNS, so this machine resolves tailnet names
@@ -23,6 +27,7 @@ in
     extraSetFlags = [
       "--ssh"
       "--accept-dns=true"
+      "--advertise-exit-node"
     ];
   };
 
