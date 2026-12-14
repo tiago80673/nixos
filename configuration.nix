@@ -56,7 +56,14 @@ in
     ./modules/graphical
 	# ./specialisations.nix
   ];
-  hardware.graphics.enable = true;
+  hardware.graphics = {
+    enable = true;
+    extraPackages = with pkgs; [
+      intel-media-driver # iHD VA-API driver for Intel Broadwell+ (Iris Xe / Alder Lake). Fixes "vaInitialize failed" -> Stremio black screen & frozen video.
+    ];
+  };
+  # Force libva to select the Intel iHD driver.
+  environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -280,6 +287,7 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="
 	ripgrep
 	google-chrome
 	usbutils
+	libva-utils # `vainfo` — verify VA-API hardware video decode works
 	unzip
 	python313
 	gnome-extension-manager
@@ -287,7 +295,18 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="
 	shotcut
 	obs-studio
 	unstable.code-cursor
-	stremio-linux-shell
+	# pinned to unstable for a newer version (>=1.1.3); the 26.05-snapshot beta.13 was broken by an upstream web-UI update (mpv LOADING_FAILED, no video)
+	# 1.3.0 moved to GTK4, whose ibus IM module recurses forever (GtkTextView ->
+	# ibus_im_context_set_client_widget -> GtkTextView ...) and stack-overflows on
+	# launch. GNOME sets GTK_IM_MODULE=ibus globally, so force the built-in one here.
+	(symlinkJoin {
+		name = "stremio-linux-shell";
+		paths = [ unstable.stremio-linux-shell ];
+		nativeBuildInputs = [ makeWrapper ];
+		postBuild = ''
+			wrapProgram $out/bin/stremio --set GTK_IM_MODULE simple
+		'';
+	})
 	dconf2nix
 	dconf-watch-dump
 	ncspot
