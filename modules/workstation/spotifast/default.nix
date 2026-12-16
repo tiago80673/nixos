@@ -10,8 +10,23 @@
 	...
 }:
 {
-	# Unstable: 26.11 ships 0.17.1, and Soloist playback on NixOS needs >= 0.17.3
-	home.packages = [ pkgs.unstable.spotifast ];
+	# Unstable: 26.11 ships 0.17.1, and Soloist playback on NixOS needs >= 0.17.3.
+	# Soloist only uses its PipeWire driver if it finds client.conf in
+	# /usr/share/pipewire, /etc/pipewire or $PIPEWIRE_CONFIG_DIR (none exist on
+	# NixOS), else it falls back to PulseAudio and ignores the "Soloist
+	# processing" sink, so EQ, balance and the visualizer get no audio.
+	# Drop this wrapper once NixOS/nixpkgs#603316 reaches nixos-unstable.
+	home.packages = [
+		(pkgs.symlinkJoin {
+			name = "spotifast-${pkgs.unstable.spotifast.version}";
+			paths = [ pkgs.unstable.spotifast ];
+			nativeBuildInputs = [ pkgs.makeWrapper ];
+			postBuild = ''
+				wrapProgram $out/bin/spotifast \
+					--set PIPEWIRE_CONFIG_DIR ${pkgs.unstable.pipewire}/share/pipewire
+			'';
+		})
+	];
 
 	# Spotifast ignores symlinks in the themes folder, so the palettes in
 	# ./themes are copied (not linked like xdg.configFile would). Re-copied on
