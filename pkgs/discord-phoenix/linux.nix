@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  stdenvNoCC,
   pkgs,
   buildFHSEnv,
   brotli,
@@ -12,11 +13,9 @@
   mesa,
   patchelf,
   runCommand,
-  pname,
-  version,
-  src,
-  passthru,
-  meta,
+  shared-mime-info,
+  common,
+  payloadAttrs,
   desktopName,
   launcher,
   commandLineArgs,
@@ -27,6 +26,21 @@
 let
   inherit (stdenv.hostPlatform) isAarch64;
   inherit (addDriverRunpath) driverLink;
+  inherit (common) pname;
+  isDefault = pname == "discord-phoenix";
+  appId = "com.discord.libdiscord";
+  desktopId = if isDefault then appId else pname;
+
+  # The FHS root hides the host's themes, fonts and spelling dictionaries
+  hostData = [
+    "cursors"
+    "fonts"
+    "hunspell"
+    "icons"
+    "myspell"
+    "pixmaps"
+  ];
+
   installPayload = ''
     mkdir -p "$app"
     brotli -dc "$src" | tar -xf - --strip-components=1 -C "$app" files
@@ -35,14 +49,36 @@ let
       test -x "$app/bin/${launcher}"
       ln -s "${launcher}" "$app/bin/discord-phoenix"
     fi
+  ''
+  + lib.optionalString (!isAarch64) ''
+    # x64 embeds the ARM distro's 256px icon alongside other PNGs of that size
+    iconDir="$app/share/icons/hicolor/256x256/apps"
+    mkdir -p "$iconDir"
+    ${pkgs.buildPackages.python3.interpreter} - "$app/bin/discord-phoenix" "$iconDir/${desktopId}.png" <<'PY'
+    import hashlib
+    import mmap
+    import re
+    import sys
+    from pathlib import Path
+
+    icon_hash = "dcc1ecc14eef35bd1e518b9e1e1aaa0babe60bdf462d69d53de94d1b02f2d0fd"
+    header = rb"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (256).to_bytes(4, "big") * 2
+    with open(sys.argv[1], "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as host:
+        for match in re.finditer(header + rb".*?IEND\xaeB\x60\x82", host, re.DOTALL):
+            png = match[0]
+            if hashlib.sha256(png).hexdigest() == icon_hash:
+                Path(sys.argv[2]).write_bytes(png)
+                break
+        else:
+            sys.exit("Discord Phoenix icon not found")
+    PY
   '';
-  appId = "com.discord.libdiscord";
   desktopItem = makeDesktopItem {
-    name = if pname == "discord-phoenix" then appId else pname;
+    name = desktopId;
     inherit desktopName;
     genericName = "Instant Messenger";
     exec = "${pname} %u";
-    icon = if isAarch64 then appId else "internet-chat";
+    icon = if isAarch64 then appId else desktopId;
     mimeTypes = [ "x-scheme-handler/discord" ];
     startupWMClass = appId;
     categories = [
@@ -54,7 +90,7 @@ let
     mkdir -p "$out/share"
     ln -s ${desktopItem}/share/applications "$out/share/applications"
     ${
-      if pname == "discord-phoenix" then
+      if isDefault then
         ''
           ln -s "$app/share/doc" "$out/share/doc"
         ''
@@ -64,12 +100,13 @@ let
           ln -s "$app/share/doc" "$out/share/doc/${pname}"
         ''
     }
-    ${lib.optionalString isAarch64 ''
-      ln -s "$app/share/icons" "$out/share/icons"
-    ''}
+    ln -s "$app/share/icons" "$out/share/icons"
   '';
+
   runtimeFor =
-    p: with p; {
+    p:
+    with p;
+    let
       linked = [
         alsa-lib
         at-spi2-core
@@ -77,10 +114,8 @@ let
         cups.lib
         dbus.lib
         expat
-        glib
         libgbm
         libx11
-        libxcb
         libxcomposite
         libxdamage
         libxext
@@ -97,7 +132,9 @@ let
         curl.out
         fontconfig
         gdk-pixbuf
-        # Phoenix opens libgstapp-1.0.so.0 by name during video playback
+        glib # The video codec probe opens GLib and GObject by name
+        # Phoenix opens libgstva and libgstapp by name during video playback
+        gst_all_1.gst-plugins-bad
         gst_all_1.gst-plugins-base
         gst_all_1.gstreamer
         gtk3
@@ -106,121 +143,151 @@ let
         # Also linked by the media engine, but CEF loads it by name
         libpulseaudio
         libva
+        libxcb # The host opens XCB independently of CEF
         libxcursor
-        pciutils
+        pciutils # CEF loads libpci.so.3, not the lspci command
         pipewire
         speechd-minimal
         vulkan-loader
         wayland
       ];
-      gioModules = [ glib-networking ];
-      gstPlugins = with gst_all_1; [
-        gst-libav
-        gst-plugins-bad
-        gst-plugins-good
+      plugins = [
+        glib-networking
+        gst_all_1.gst-libav
+        gst_all_1.gst-plugins-good
       ];
+    in
+    {
+      inherit dlopen plugins;
+      libraries = linked ++ dlopen;
       tools = [
-        pciutils
         xdg-utils
         zenity
       ];
     };
-  common = {
-    inherit
-      pname
-      version
-      src
-      passthru
-      meta
-      ;
-  };
-in
-if useFHSEnv then
-  buildFHSEnv (
+
+  fhs = buildFHSEnv (
+    finalAttrs:
     let
-      payload =
-        runCommand "${pname}-payload-${version}"
-          {
-            # Keep channel-specific allowUnfreePredicate rules effective
-            inherit pname version src;
-            meta = { inherit (meta) license platforms sourceProvenance; };
-            nativeBuildInputs = [ brotli ];
-          }
-          ''
-            app="$out"
-            ${installPayload}
-          '';
+      attrs = payloadAttrs finalAttrs;
+      payload = runCommand attrs.name (attrs // { nativeBuildInputs = [ brotli ]; }) ''
+        app="$out"
+        ${installPayload}
+      '';
     in
     common
     // {
-      passthru = passthru // {
+      passthru = common.passthru // {
         inherit payload;
+        tests.noFHSEnv = native;
       };
       runScript = lib.escapeShellArgs ([ "${payload}/bin/discord-phoenix" ] ++ commandLineArgs);
       profile = ''
-        export GIO_EXTRA_MODULES=/usr/lib/gio/modules''${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}
+        # iana-time-zone reads only the first link, not buildFHSEnv's indirection
+        if [[ -L /.host-etc/localtime ]]; then
+          ln -sfn "$(readlink /.host-etc/localtime)" /etc/localtime
+        fi
+        export TZDIR=/usr/share/zoneinfo
+        # Keep dconf's giomodule.cache separate from glib-networking's
+        export GIO_EXTRA_MODULES=${pkgs.dconf.lib}/lib/gio/modules:/usr/lib/gio/modules''${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}
       '';
+      # Mount points under the read-only /usr for non-NixOS hosts
+      extraBuildCommands = ''
+        for dir in ${lib.escapeShellArgs hostData}; do
+          mkdir -p "$out/usr/share/$dir"
+        done
+        touch "$out/usr/lib64/os-release"
+      '';
+      extraBwrapArgs = [
+        "--ro-bind-try /etc/timezone /etc/timezone"
+        "--ro-bind-try /usr/lib/os-release /usr/lib64/os-release"
+      ]
+      ++ map (dir: "--ro-bind-try /usr/share/${dir} /usr/share/${dir}") hostData;
       targetPkgs =
         p:
         let
           runtime = runtimeFor p;
         in
-        runtime.linked
-        ++ runtime.dlopen
-        ++ runtime.gioModules
-        ++ runtime.gstPlugins
+        runtime.libraries
+        ++ runtime.plugins
         ++ runtime.tools
-        ++ [ p.mesa ];
+        ++ [
+          # CEF uses GSettings for desktop preferences and proxy discovery
+          p.gsettings-desktop-schemas
+          p.mesa
+          p.shared-mime-info
+          p.tzdata.out
+          p.xkeyboard-config
+        ];
       extraInstallCommands = ''
         app=${payload}
         ${installDesktop}
       '';
     }
-  )
-else
-  let
-    runtime = runtimeFor pkgs;
-  in
-  stdenv.mkDerivation (
+  );
+
+  runtime = runtimeFor pkgs;
+  nativePayload =
+    finalAttrs:
+    stdenv.mkDerivation (
+      payloadAttrs finalAttrs
+      // {
+        strictDeps = true;
+        dontUnpack = true;
+        dontStrip = true;
+        nativeBuildInputs = [
+          autoPatchelfHook
+          brotli
+          patchelf
+        ];
+        buildInputs = runtime.libraries ++ [ stdenv.cc.cc.lib ];
+        autoPatchelfFlags = [ "--preserve-origin" ];
+        appendRunpaths = map (pkg: "${lib.getLib pkg}/lib") runtime.dlopen ++ [
+          "${driverLink}/lib"
+        ];
+        installPhase = ''
+          runHook preInstall
+          app="$out"
+          ${installPayload}
+          # The sandboxed helper loads OpenH264 from a memfd without a runpath
+          helper="$app/lib/discord-phoenix/discord-openh264-helper"
+          if [[ -x "$helper" ]]; then
+            patchelf --add-needed libstdc++.so.6 "$helper"
+          fi
+          runHook postInstall
+        '';
+      }
+    );
+
+  native = stdenvNoCC.mkDerivation (
+    finalAttrs:
+    let
+      payload = nativePayload finalAttrs;
+    in
     common
     // {
+      passthru = common.passthru // {
+        inherit payload;
+      };
       strictDeps = true;
       dontUnpack = true;
-      dontStrip = true;
       dontWrapGApps = true;
       nativeBuildInputs = [
-        autoPatchelfHook
-        brotli
         makeShellWrapper
-        patchelf
         wrapGAppsHook3
       ];
-      buildInputs =
-        runtime.linked
-        ++ runtime.dlopen
-        ++ runtime.gioModules
-        ++ runtime.gstPlugins
-        ++ [ stdenv.cc.cc.lib ];
-      autoPatchelfFlags = [ "--preserve-origin" ];
-      appendRunpaths = map (pkg: "${lib.getLib pkg}/lib") runtime.dlopen ++ [
-        "${driverLink}/lib"
-      ];
+      buildInputs = runtime.dlopen ++ runtime.plugins;
       installPhase = ''
         runHook preInstall
-        app="$out/opt/${pname}"
-        ${installPayload}
-        # The sandboxed helper loads OpenH264 from a memfd without a runpath
-        helper="$app/lib/discord-phoenix/discord-openh264-helper"
-        if [[ -x "$helper" ]]; then
-          patchelf --add-needed libstdc++.so.6 "$helper"
-        fi
+        mkdir -p "$out/bin" "$out/opt"
+        app=${payload}
+        ln -s "$app" "$out/opt/${pname}"
         ${installDesktop}
         runHook postInstall
       '';
       preFixup = ''
-        mkdir -p "$out/bin"
         # Host drivers outside NixOS may need libraries outside the Nix closure
-        makeShellWrapper "$out/opt/${pname}/bin/discord-phoenix" "$out/bin/${pname}" \
+        makeShellWrapper "${payload}/bin/discord-phoenix" "$out/bin/${pname}" \
           --run '
             if [[ ! -d ${driverLink}/share/vulkan/icd.d &&
                   ! -v VK_DRIVER_FILES && ! -v VK_ICD_FILENAMES && ! -v VK_ADD_DRIVER_FILES ]]; then
@@ -234,12 +301,16 @@ else
               export __EGL_VENDOR_LIBRARY_DIRS=${mesa}/share/glvnd/egl_vendor.d
             fi
             if [[ ! -d ${driverLink}/lib/dri && ! -v LIBVA_DRIVERS_PATH ]]; then
-              export LIBVA_DRIVERS_PATH=${mesa}/lib/dri
+              # Keep non-Mesa drivers such as Intel iHD visible on other distros
+              export LIBVA_DRIVERS_PATH=${mesa}/lib/dri:/usr/lib/dri:/usr/lib64/dri:/usr/lib/${stdenv.hostPlatform.parsed.cpu.name}-linux-gnu/dri
             fi
           ' \
           "''${gappsWrapperArgs[@]}" \
+          --suffix XDG_DATA_DIRS : ${shared-mime-info}/share \
           ${wrapperArgs} \
           --suffix PATH : ${lib.makeBinPath runtime.tools}
       '';
     }
-  )
+  );
+in
+if useFHSEnv then fhs else native
